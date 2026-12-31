@@ -1,0 +1,155 @@
+name: WordPress compatibility
+
+# Cada semana compara el "Tested up to" publicado en WordPress.org con la última
+# versión de WordPress. Si va por detrás, prueba el plugin publicado y, si pasa,
+# sube el readme.txt actualizado. Si algo falla, abre una incidencia.
+# En las PR solo ejecuta las pruebas, contra el código de la rama.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: wordpress-compatibility-${{ github.ref }}
+
+env:
+  SLUG: map-block-leaflet
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      outdated: ${{ steps.versions.outputs.outdated }}
+      latest: ${{ steps.versions.outputs.latest }}
+      published: ${{ steps.versions.outputs.published }}
+      download: ${{ steps.versions.outputs.download }}
+    steps:
+      - id: versions
+        shell: bash
+        run: |
+          core=$(curl -fsS --retry 3 https://api.wordpress.org/core/version-check/1.7/)
+          plugin=$(curl -fsS --retry 3 "https://api.wordpress.org/plugins/info/1.0/$SLUG.json")
+          latest=$(jq -er '.offers[0].current' <<< "$core" | cut -d. -f1,2)
+          tested=$(jq -er '.tested' <<< "$plugin" | cut -d. -f1,2)
+          published=$(jq -er '.version' <<< "$plugin")
+          download=$(jq -er '.download_link' <<< "$plugin")
+          for value in "$latest" "$tested"; do
+            [[ "$value" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "::error::Versión inesperada: $value"; exit 1; }
+          done
+
+          outdated=false
+          if [[ "$tested" != "$latest" && "$(printf '%s\n' "$tested" "$latest" | sort -V | tail -1)" == "$latest" ]]; then
+            outdated=true
+          fi
+          {
+            echo "outdated=$outdated"
+            echo "latest=$latest"
+            echo "published=$published"
+            echo "download=$download"
+          } >> "$GITHUB_OUTPUT"
+          echo "Versión $published, probada hasta $tested. WordPress actual: $latest." >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    needs: check
+    if: github.event_name == 'pull_request' || needs.check.outputs.outdated == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Download published plugin
+        if: github.event_name != 'pull_request'
+        env:
+          DOWNLOAD: ${{ needs.check.outputs.download }}
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/plugin.zip" "$DOWNLOAD"
+          unzip -q "$RUNNER_TEMP/plugin.zip" -d "$RUNNER_TEMP/published"
+          echo "PLUGIN_DIR=$RUNNER_TEMP/published/$SLUG" >> "$GITHUB_ENV"
+      - name: Smoke test
+        working-directory: .github/compat
+        env:
+          WP_VERSION: ${{ needs.check.outputs.latest }}
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+
+  publish:
+    needs: [check, test]
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Update "Tested up to"
+        shell: bash
+        env:
+          LATEST: ${{ needs.check.outputs.latest }}
+          PUBLISHED: ${{ needs.check.outputs.published }}
+        run: |
+          # El "Stable tag" decide qué versión sirve WordPress.org: no debe cambiar aquí.
+          stable=$(grep -m1 -i '^Stable tag:' readme.txt | tr -d '\r' | awk '{print $NF}')
+          if [[ "$stable" != "$PUBLISHED" ]]; then
+            echo "::error::El Stable tag del repo ($stable) no coincide con la versión publicada ($PUBLISHED)"
+            exit 1
+          fi
+          sed -i -E "s/^(Tested up to:[[:space:]]*)[0-9.]+/\1$LATEST/" readme.txt
+          grep -qE "^Tested up to:[[:space:]]*$LATEST[[:space:]]*$" readme.txt
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "Tested up to WordPress $LATEST"
+            git push
+          fi
+      - name: Publish readme to WordPress.org
+        # 2.2.0, fijada por commit porque recibe las credenciales de SVN.
+        uses: 10up/action-wordpress-plugin-asset-update@2480306f6f693672726d08b5917ea114cb2825f7
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+          IGNORE_OTHER_FILES: true
+          SKIP_ASSETS: true
+
+  report:
+    needs: [check, test, publish]
+    if: failure() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LATEST: ${{ needs.check.outputs.latest }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Falla la actualización a WordPress ${LATEST:-(versión desconocida)}"
+          open=$(gh issue list --state open --limit 200 --json title --jq '.[].title')
+          if ! grep -qxF "$title" <<< "$open"; then
+            gh issue create --title "$title" --body "No se ha publicado nada. Detalle: $RUN_URL"
+          fi
+
+  # GitHub apaga los cron de repos públicos tras 60 días sin actividad.
+  # Volver a activar el workflow reinicia ese contador.
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/compatibility.yml/enable"

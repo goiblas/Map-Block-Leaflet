@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Smoke test del plugin contra una versión de WordPress",
+  "scripts": {
+    "test": "node smoke.mjs"
+  },
+  "dependencies": {
+    "@wp-playground/cli": "latest",
+    "playwright-core": "^1.66.1"
+  }
+}

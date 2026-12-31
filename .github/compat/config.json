@@ -1,0 +1,22 @@
+{
+  "slug": "map-block-leaflet",
+  "tests": [
+    {
+      "title": "Mapa simple",
+      "block": "map-block-leaflet/map-block-leaflet",
+      "attributes": { "content": "Hola mapa" },
+      "visible": ".map_block_leaflet.leaflet-container .leaflet-marker-icon"
+    },
+    {
+      "title": "Mapa con varios marcadores",
+      "block": "map-block-leaflet/map-block-leaflet-multimarker",
+      "attributes": {
+        "markers": [
+          { "id": "a", "latlng": [ 40.41, -3.7 ], "content": "Madrid" },
+          { "id": "b", "latlng": [ 42.46, -2.44 ], "content": "Logroño" }
+        ]
+      },
+      "visible": ".map_block_leaflet.leaflet-container .leaflet-marker-icon"
+    }
+  ]
+}

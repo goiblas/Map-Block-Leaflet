@@ -1,0 +1,14 @@
+{
+  "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+  "steps": [
+    {
+      "step": "writeFile",
+      "path": "/wordpress/wp-content/mu-plugins/smoke.php",
+      "data": "<?php\n// Registra los avisos y errores de PHP que salen del plugin.\ndefine( 'SMOKE_PHP_LOG', WP_CONTENT_DIR . '/smoke-php.log' );\nset_error_handler( function ( $type, $message, $file, $line ) {\n\tif ( false !== strpos( $file, '/plugins/map-block-leaflet/' ) ) {\n\t\tfile_put_contents( SMOKE_PHP_LOG, \"$message ($file:$line)\\n\", FILE_APPEND );\n\t}\n\treturn false;\n} );\nadd_action( 'init', function () {\n\tif ( isset( $_GET['smoke-php-log'] ) ) {\n\t\techo file_exists( SMOKE_PHP_LOG ) ? file_get_contents( SMOKE_PHP_LOG ) : '';\n\t\texit;\n\t}\n} );\n"
+    },
+    {
+      "step": "activatePlugin",
+      "pluginPath": "/wordpress/wp-content/plugins/map-block-leaflet/map-block-leaflet.php"
+    }
+  ]
+}
