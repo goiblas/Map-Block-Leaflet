@@ -15,7 +15,7 @@
 	}
 ?>
 
-<div id="<?= $id ?>" class="<?= $classes ?>" style="height: <?= $attributes['height'] ?>px"></div>
+<div id="<?= $id ?>" class="<?= $classes ?>" style="height: <?= (float) $attributes['height'] ?>px"></div>
 <script>
 	( function(){
 		function is_loading() {
@@ -23,10 +23,10 @@
 		}
 		
 		function initilize() {
-			const map = L.map("<?= $id ?>").setView(["<?= $attributes['lat'] ?>", "<?= $attributes['lng'] ?>"], "<?= $attributes['zoom'] ?>");
+			const map = L.map("<?= $id ?>").setView([<?= (float) $attributes['lat'] ?>, <?= (float) $attributes['lng'] ?>], <?= (float) $attributes['zoom'] ?>);
 	
 			L.tileLayer("<?= esc_js($attributes['themeUrl']) ?>", {
-				attribution: '<?= $attributes['themeAttribution'] ?>'
+				attribution: <?= wp_json_encode( wp_kses_post( $attributes['themeAttribution'] ), JSON_HEX_TAG | JSON_HEX_AMP ) ?>
 			}).addTo(map);
 	
 		<?php if($attributes['disableScrollZoom']) { ?>
@@ -34,11 +34,11 @@
 		<?php } ?>
 
 		<?php if(isset($attributes['markerImage'])) { ?>
-			const iconWidth = <?= $attributes['markerSize'] ?>;
-			const iconHeight = <?= $attributes['markerImage']['height'] / $attributes['markerImage']['width'] * $attributes['markerSize'] ?>;
+			const iconWidth = <?= (float) $attributes['markerSize'] ?>;
+			const iconHeight = <?= (float) $attributes['markerImage']['height'] / max( 1, (float) $attributes['markerImage']['width'] ) * (float) $attributes['markerSize'] ?>;
 
 			const icon = L.icon({
-				iconUrl: "<?= esc_url( $attributes['markerImage']['url'] ) ?>",
+				iconUrl: <?= wp_json_encode( esc_url_raw( $attributes['markerImage']['url'] ), JSON_HEX_TAG | JSON_HEX_AMP ) ?>,
 				iconSize: [iconWidth, iconHeight],
 				iconAnchor: [iconWidth / 2, iconHeight],
 				popupAnchor: [0, -iconHeight / 1.25]
@@ -49,10 +49,10 @@
 
 		<?php if ( !empty( $content ) ){ ?>
 			const content = "<?= esc_js( $content ) ?>";
-			L.marker(["<?= $attributes['lat'] ?>", "<?= $attributes['lng'] ?>"], { icon: icon}).addTo(map)
+			L.marker([<?= (float) $attributes['lat'] ?>, <?= (float) $attributes['lng'] ?>], { icon: icon}).addTo(map)
 				.bindPopup( content.replace(/\r?\n/g, "<br />") )
 		<?php } else { ?>
-			L.marker(["<?= $attributes['lat'] ?>", "<?= $attributes['lng'] ?>"], { icon: icon}).addTo(map);
+			L.marker([<?= (float) $attributes['lat'] ?>, <?= (float) $attributes['lng'] ?>], { icon: icon}).addTo(map);
 		<?php } ?>
 
 			const timer = 100;

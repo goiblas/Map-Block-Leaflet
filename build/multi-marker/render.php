@@ -1,5 +1,14 @@
 <?php 
 	$id = uniqid('lmb_');	
+	$markers = array_map( function ( $marker ) {
+		if ( isset( $marker['content'] ) ) {
+			$marker['content'] = wp_kses_post( $marker['content'] );
+		}
+		if ( isset( $marker['markerImage']['url'] ) ) {
+			$marker['markerImage']['url'] = esc_url_raw( $marker['markerImage']['url'] );
+		}
+		return $marker;
+	}, $attributes['markers'] );
 	$classes = 'map_block_leaflet';
 	if(array_key_exists('align', $attributes)) {
 		switch ($attributes['align']) {
@@ -13,16 +22,16 @@
 	}
 ?>
 
-<div id="<?= $id ?>" class="<?= $classes ?>" style="height: <?= $attributes['height'] ?>px"></div>
+<div id="<?= $id ?>" class="<?= $classes ?>" style="height: <?= (float) $attributes['height'] ?>px"></div>
 
 <script>
     document.addEventListener("DOMContentLoaded", function() {
-        const markers = <?= json_encode($attributes['markers']) ?>;
+        const markers = <?= wp_json_encode( $markers, JSON_HEX_TAG | JSON_HEX_AMP ) ?>;
         
         const center = [51.505, -0.09];
 
         const layer = L.tileLayer("<?= esc_js($attributes['themeUrl']) ?>", {
-			attribution: '<?= $attributes['themeAttribution'] ?>'
+			attribution: <?= wp_json_encode( wp_kses_post( $attributes['themeAttribution'] ), JSON_HEX_TAG | JSON_HEX_AMP ) ?>
 		});
 
         const map = L.map("<?= $id ?>", { center: center, layers: [layer]});
