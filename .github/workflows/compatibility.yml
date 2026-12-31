@@ -1,13 +1,16 @@
 name: WordPress compatibility
 
-# Cada semana compara el "Tested up to" publicado en WordPress.org con la última
+# Cada 4 meses compara el "Tested up to" publicado en WordPress.org con la última
 # versión de WordPress. Si va por detrás, prueba el plugin publicado y, si pasa,
 # sube el readme.txt actualizado. Si algo falla, abre una incidencia.
 # En las PR solo ejecuta las pruebas, contra el código de la rama.
 
 on:
   schedule:
-    - cron: "17 5 * * 1"
+    # Comprobación: día 2 de enero, mayo y septiembre.
+    - cron: "17 5 2 1,5,9 *"
+    # Solo keepalive: día 1 de cada mes.
+    - cron: "17 5 1 * *"
   workflow_dispatch:
   pull_request:
 
@@ -21,6 +24,7 @@ env:
 
 jobs:
   check:
+    if: github.event_name != 'schedule' || github.event.schedule == '17 5 2 1,5,9 *'
     runs-on: ubuntu-latest
     outputs:
       outdated: ${{ steps.versions.outputs.outdated }}
@@ -143,7 +147,7 @@ jobs:
           fi
 
   # GitHub apaga los cron de repos públicos tras 60 días sin actividad.
-  # Volver a activar el workflow reinicia ese contador.
+  # Volver a activar el workflow cada mes reinicia ese contador.
   keepalive:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
